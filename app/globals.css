@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+@theme {
+  --color-pine: #0d2a21;
+  --color-pine-2: #133a2d;
+  --color-pine-3: #1c4a3a;
+  --color-santa: #c8202f;
+  --color-santa-dark: #9c1724;
+  --color-snow: #fbf7f1;
+  --color-snow-2: #f1ebe1;
+  --color-gold: #d9a441;
+  --color-ink: #1d1b19;
+  --color-muted: #6f6a63;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+  --font-display: ui-serif, "New York", "Iowan Old Style", Georgia, serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--color-pine);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px),
+    radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1.2px);
+  background-size: 26px 26px, 41px 41px;
+  background-position: 0 0, 13px 17px;
+  color: var(--color-snow);
+  min-height: 100dvh;
+}
+
+.card {
+  background: var(--color-snow);
+  color: var(--color-ink);
+  border-radius: 20px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  padding: 0.8rem 1.25rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: transform 0.08s ease, background-color 0.15s ease, opacity 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:active {
+  transform: scale(0.97);
+}
+.btn:disabled {
+  opacity: 0.6;
+}
+.btn-red {
+  background: var(--color-santa);
+  color: #fff;
+}
+.btn-red:hover {
+  background: var(--color-santa-dark);
+}
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-snow);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.btn-light {
+  background: var(--color-snow-2);
+  color: var(--color-ink);
+}
+
+.field {
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid #ddd5c8;
+  background: #fff;
+  padding: 0.8rem 1rem;
+  font-size: 16px; /* prevents iOS zoom */
+  color: var(--color-ink);
+  outline: none;
+}
+.field:focus {
+  border-color: var(--color-santa);
+  box-shadow: 0 0 0 3px rgba(200, 32, 47, 0.15);
+}
+
+@keyframes snowfall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--drift, 20px), 105vh, 0) rotate(240deg);
+    opacity: 0.9;
+  }
+}
+.flake {
+  position: absolute;
+  top: 0;
+  color: #fff;
+  animation: snowfall linear forwards;
+  will-change: transform;
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.pop {
+  animation: pop 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flake,
+  .pop {
+    animation: none !important;
+  }
+  .flake {
+    display: none;
+  }
+}
