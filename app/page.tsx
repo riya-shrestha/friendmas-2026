@@ -39,7 +39,7 @@ function GameCard({
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-[family-name:var(--font-display)] text-2xl font-semibold tracking-tight">{title}</span>
+        <span className="block font-display text-2xl font-semibold tracking-tight">{title}</span>
         <span className={`mt-0.5 block text-sm ${accent === "red" ? "text-white/85" : "text-muted"}`}>{tagline}</span>
       </span>
       <span aria-hidden="true" className="text-2xl opacity-70 transition-transform group-hover:translate-x-1">
@@ -54,10 +54,10 @@ export default function Home() {
     <main className="flex min-h-[85dvh] flex-col justify-center py-8">
       <div className="text-center">
         <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">Friday, December 18</p>
-        <h1 className="mt-3 font-[family-name:var(--font-display)] text-5xl font-semibold tracking-tight">
+        <h1 className="mt-3 font-display text-5xl font-semibold tracking-tight">
           Friend<span className="italic text-gold">mas</span>
         </h1>
-        <p className="mt-1 font-[family-name:var(--font-display)] text-xl text-snow/70">2026</p>
+        <p className="mt-1 font-display text-xl text-snow/70">2026</p>
         <p className="mx-auto mt-5 max-w-xs text-[15px] leading-relaxed text-snow/80">Pick a game. Make a friend. Win bragging rights.</p>
       </div>
 

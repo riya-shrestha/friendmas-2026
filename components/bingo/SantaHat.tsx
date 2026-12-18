@@ -10,10 +10,17 @@ export function SantaHat({ className = "" }: { className?: string }) {
 }
 
 export function Wordmark({ small = false }: { small?: boolean }) {
+  if (small)
+    return (
+      <span className="inline-flex items-center gap-2">
+        <SantaHat className="h-[26px] w-[26px]" />
+        <span className="font-display text-xl font-semibold tracking-[-0.01em]">Santa Bingo</span>
+      </span>
+    );
   return (
-    <span className="inline-flex items-center gap-2">
-      <SantaHat className={small ? "h-6 w-6" : "h-9 w-9"} />
-      <span className={`font-[family-name:var(--font-display)] tracking-tight ${small ? "text-lg" : "text-3xl"}`}>
+    <span className="inline-flex items-center gap-2.5">
+      <SantaHat className="h-10 w-10" />
+      <span className="font-display text-[34px] font-semibold tracking-[-0.02em]">
         Santa <span className="italic text-gold">Bingo</span>
       </span>
     </span>

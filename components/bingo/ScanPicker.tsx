@@ -16,22 +16,25 @@ export function ScanPicker({ cells, token, otherName }: { cells: Cell[]; token: 
     <form action={action}>
       <input type="hidden" name="token" value={token} />
       <input type="hidden" name="position" value={selected ?? ""} />
-      <div className="grid grid-cols-5 gap-1.5 rounded-[22px] bg-pine-2 p-1.5 ring-1 ring-white/10">
+      <div className="grid grid-cols-5 gap-1.5">
         {cells.map((c) => {
           if (c.position === 12)
             return (
-              <div key={c.position} className="flex aspect-square items-center justify-center rounded-xl bg-pine-3/60">
-                <SantaHat className="h-7 w-7 opacity-60" />
+              <div key={c.position} className="flex aspect-square items-center justify-center rounded-[10px] bg-pine-3">
+                <SantaHat className="h-[26px] w-[26px] opacity-70" />
               </div>
             );
           if (c.fillerName)
             return (
               <div
                 key={c.position}
-                className="flex aspect-square flex-col justify-between overflow-hidden rounded-xl bg-santa/45 p-1 text-white/70"
+                aria-label={`${c.text}, already filled by ${c.fillerName}`}
+                className="flex aspect-square flex-col items-center justify-center gap-1 rounded-[10px] bg-berry/55 p-1 text-white/85"
               >
-                <span className="line-clamp-3 text-[9px] leading-[1.15]">{c.text}</span>
-                <span className="truncate text-[9px] font-bold">{c.fillerName}</span>
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-snow/80 text-[11px] font-semibold text-berry">
+                  {c.fillerName.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="w-full truncate text-[11px] font-semibold leading-tight">{c.fillerName}</span>
               </div>
             );
           const isSel = selected === c.position;
@@ -40,13 +43,12 @@ export function ScanPicker({ cells, token, otherName }: { cells: Cell[]; token: 
               key={c.position}
               type="button"
               onClick={() => setSelected(isSel ? null : c.position)}
-              className={`flex aspect-square overflow-hidden rounded-xl p-1 text-left transition-all active:scale-95 ${
-                isSel ? "bg-gold text-pine ring-2 ring-white" : "bg-snow text-ink"
+              aria-pressed={isSel}
+              className={`flex aspect-square items-center justify-center overflow-hidden rounded-[10px] p-1 text-center transition-transform active:scale-95 ${
+                isSel ? "bg-gold text-ink outline-2 outline-offset-2 outline-snow" : "bg-snow text-ink"
               }`}
             >
-              <span className="line-clamp-5 break-words text-[9.5px] leading-[1.15] font-medium [hyphens:auto]" lang="en">
-                {c.text}
-              </span>
+              <span className="line-clamp-5 text-[11px] font-medium leading-[1.18] [hyphens:auto]" lang="en">{c.text}</span>
             </button>
           );
         })}
@@ -56,8 +58,8 @@ export function ScanPicker({ cells, token, otherName }: { cells: Cell[]; token: 
         <div className="card p-4">
           {sel ? (
             <>
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted">{otherName} fills</p>
-              <p className="mt-1 text-[17px] font-semibold leading-snug">{sel.text}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">{otherName} fills</p>
+              <p className="font-display mt-1 text-[21px] font-semibold leading-[1.2]">{sel.text}</p>
             </>
           ) : (
             <p className="text-[15px] font-medium">Tap the square that {otherName} matches.</p>

@@ -32,7 +32,7 @@ export default async function CodePage() {
         <div className="absolute inset-x-0 top-0 h-3 bg-santa" />
         <SantaHat className="mx-auto -mt-2 h-10 w-10" />
         <p className="mt-2 text-xs font-semibold uppercase tracking-[0.2em] text-muted">Hello, my name is</p>
-        <p className="mt-1 font-[family-name:var(--font-display)] text-4xl font-semibold tracking-tight text-pine">{me.name}</p>
+        <p className="mt-1 font-display text-4xl font-semibold tracking-tight text-pine">{me.name}</p>
         <div
           className="mx-auto mt-6 aspect-square w-full max-w-[260px] rounded-2xl bg-white p-3 ring-1 ring-black/5 [&>svg]:h-full [&>svg]:w-full"
           dangerouslySetInnerHTML={{ __html: svg }}

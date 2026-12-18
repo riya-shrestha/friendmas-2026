@@ -12,6 +12,7 @@ export type Cell = {
 };
 
 const FREE = 12;
+const LETTERS = ["B", "I", "N", "G", "O"];
 const LINES = [
   ...[0, 1, 2, 3, 4].map((r) => [0, 1, 2, 3, 4].map((c) => r * 5 + c)),
   ...[0, 1, 2, 3, 4].map((c) => [0, 1, 2, 3, 4].map((r) => r * 5 + c)),
@@ -27,79 +28,86 @@ export function BoardGrid({ cells, canEdit, justFilled }: { cells: Cell[]; canEd
 
   return (
     <div>
-      <div className="grid grid-cols-5 gap-1.5 rounded-[22px] bg-pine-2 p-1.5 ring-1 ring-white/10">
+      <div className="grid grid-cols-5 gap-1.5 text-center" aria-hidden="true">
+        {LETTERS.map((l) => (
+          <span key={l} className="font-display text-[15px] font-semibold tracking-[0.04em] text-gold">
+            {l}
+          </span>
+        ))}
+      </div>
+
+      <div className="mt-2 grid grid-cols-5 gap-1.5">
         {cells.map((c) => {
+          const ring = inLine.has(c.position) ? "shadow-[inset_0_0_0_2px_#d9a441]" : "";
+          const isSel = selected === c.position;
+          const selCls = isSel ? "outline-2 outline-offset-2 outline-snow" : "";
           if (c.position === FREE)
             return (
               <div
                 key={c.position}
-                className={`flex aspect-square flex-col items-center justify-center rounded-xl bg-pine-3 ${
-                  inLine.has(FREE) ? "ring-2 ring-gold" : ""
-                }`}
+                className="flex aspect-square flex-col items-center justify-center gap-0.5 rounded-[10px] bg-pine-3 shadow-[inset_0_0_0_2px_#d9a441]"
               >
-                <SantaHat className="h-8 w-8" />
-                <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-snow/80">Free</span>
+                <SantaHat className="h-[26px] w-[26px]" />
+                <span className="text-[10px] font-semibold tracking-[0.12em]">FREE</span>
               </div>
             );
-          const isFilled = !!c.fillerName;
+          if (c.fillerName)
+            return (
+              <button
+                key={c.position}
+                type="button"
+                aria-label={`${c.text}, filled by ${c.fillerName}`}
+                aria-pressed={isSel}
+                onClick={() => setSelected(isSel ? null : c.position)}
+                className={`flex aspect-square flex-col items-center justify-center gap-1 rounded-[10px] bg-berry p-1 text-white transition-transform active:scale-95 ${ring} ${selCls} ${
+                  justFilled === c.position ? "pop" : ""
+                }`}
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-snow text-xs font-semibold text-berry">
+                  {c.fillerName.slice(0, 1).toUpperCase()}
+                </span>
+                <span className="w-full truncate px-0.5 text-[11px] font-semibold leading-tight">{c.fillerName}</span>
+              </button>
+            );
           return (
             <button
               key={c.position}
               type="button"
-              onClick={() => setSelected(selected === c.position ? null : c.position)}
-              className={`relative flex aspect-square flex-col justify-between overflow-hidden rounded-xl p-1 text-left transition-transform active:scale-95 ${
-                isFilled ? "bg-santa text-white" : "bg-snow text-ink"
-              } ${inLine.has(c.position) ? "ring-2 ring-gold" : ""} ${
-                selected === c.position ? "outline-2 outline-offset-1 outline-white" : ""
-              } ${justFilled === c.position ? "pop" : ""}`}
+              aria-pressed={isSel}
+              onClick={() => setSelected(isSel ? null : c.position)}
+              className={`flex aspect-square items-center justify-center overflow-hidden rounded-[10px] bg-snow p-1 text-center text-[11px] font-medium leading-[1.18] text-ink transition-transform active:scale-95 ${selCls}`}
             >
-              <span
-                className={`line-clamp-4 break-words text-[9.5px] leading-[1.15] font-medium [hyphens:auto] ${
-                  isFilled ? "text-white/75" : ""
-                }`}
-                lang="en"
-              >
-                {c.text}
-              </span>
-              {isFilled && (
-                <span className="mt-0.5 truncate rounded-md bg-white/15 px-1 py-px text-[9.5px] font-bold leading-tight">
-                  {c.fillerName}
-                </span>
-              )}
+              <span className="line-clamp-5 [hyphens:auto]" lang="en">{c.text}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="mt-3 min-h-[92px]">
+      <div className="card mt-4 min-h-[92px] px-4 py-3.5">
         {sel ? (
-          <div className="card p-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-              {sel.fillerName ? "Filled" : "Find someone who…"}
+          <>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+              {sel.fillerName ? `Filled by ${sel.fillerName}` : "Find someone who"}
             </p>
-            <p className="mt-1 text-[17px] font-semibold leading-snug">{sel.text}</p>
+            <p className="font-display mt-1 text-[21px] font-semibold leading-[1.2]">{sel.text}</p>
             {sel.fillerName ? (
-              <div className="mt-3 flex items-center justify-between gap-3">
-                <p className="text-sm text-muted">
-                  Filled by <span className="font-semibold text-ink">{sel.fillerName}</span>
-                </p>
-                {canEdit && (
-                  <form action={unfillAction} onSubmit={() => setSelected(null)}>
-                    <input type="hidden" name="position" value={sel.position} />
-                    <SubmitButton className="btn btn-light px-4 py-2 text-sm" pendingText="Clearing…">
-                      Clear square
-                    </SubmitButton>
-                  </form>
-                )}
-              </div>
+              canEdit && (
+                <form action={unfillAction} onSubmit={() => setSelected(null)} className="mt-2">
+                  <input type="hidden" name="position" value={sel.position} />
+                  <SubmitButton className="text-[13px] font-medium text-berry underline underline-offset-4" pendingText="Clearing…">
+                    Filled by mistake? Clear this square
+                  </SubmitButton>
+                </form>
+              )
             ) : (
-              <p className="mt-2 text-sm text-muted">
-                Found them? Scan their QR code with your camera, or type their code below.
-              </p>
+              <p className="mt-1.5 text-[13px] text-muted">Found them? Tap Scan someone.</p>
             )}
-          </div>
+          </>
         ) : (
-          <p className="pt-2 text-center text-sm text-snow/60">Tap any square to read it in full.</p>
+          <>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">How to play</p>
+            <p className="font-display mt-1 text-[19px] font-semibold leading-[1.25]">Tap a square to read it, then find someone who matches.</p>
+          </>
         )}
       </div>
     </div>

@@ -66,7 +66,7 @@ export default async function ScanPage({ params }: { params: Promise<{ token: st
       {nav}
       <div className="mb-4 text-center">
         <p className="text-sm text-snow/60">You found</p>
-        <p className="font-[family-name:var(--font-display)] text-4xl font-semibold tracking-tight">{other.name}!</p>
+        <p className="font-display text-4xl font-semibold tracking-tight">{other.name}!</p>
         <p className="mt-1 text-sm text-snow/60">
           {used === 0
             ? `They can fill up to ${game.max_per_person} square${game.max_per_person === 1 ? "" : "s"} on your board.`

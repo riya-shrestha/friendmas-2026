@@ -4,11 +4,11 @@ import { useActionState } from "react";
 import { codeAction, type FormState } from "@/app/bingo/actions";
 import { SubmitButton } from "./SubmitButton";
 
-export function CodeEntry() {
+export function CodeEntry({ bare = false }: { bare?: boolean }) {
   const [state, action] = useActionState<FormState, FormData>(codeAction, undefined);
   return (
-    <form action={action} className="card p-4">
-      <label htmlFor="code" className="text-sm font-semibold">
+    <form action={action} className={bare ? "" : "card p-4"}>
+      <label htmlFor="code" className="text-[13px] font-semibold text-ink">
         Camera won&apos;t scan? Type their code
       </label>
       <div className="mt-2 flex gap-2">
