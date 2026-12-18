@@ -50,7 +50,7 @@ export function ActionBar({ canScan }: { canScan: boolean }) {
           </button>
         ) : (
           <span className="flex h-[52px] flex-1 items-center justify-center rounded-full bg-pine-3 text-[14px] font-medium text-sage">
-            Scanning opens when the game starts
+            Waiting for the host to start
           </span>
         )}
         <Link href="/bingo/code" className="btn h-[52px] w-[120px] bg-pine-3 text-[15px] text-snow hover:bg-[#245a47]">
