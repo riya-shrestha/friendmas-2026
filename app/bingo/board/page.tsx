@@ -10,6 +10,8 @@ import { ActionBar } from "@/components/bingo/ActionBar";
 import { LeaderboardPanel } from "@/components/bingo/LeaderboardPanel";
 import { AutoRefresh } from "@/components/bingo/AutoRefresh";
 import { Celebrate } from "@/components/bingo/Celebrate";
+import { CodeStrip } from "@/components/bingo/CodeStrip";
+import { playerQrSvg } from "@/lib/bingo/qr";
 import { signOutAction } from "@/app/bingo/actions";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +37,7 @@ export default async function BoardPage({
       dealError = e.message;
     }
   }
-  const [game, standings] = await Promise.all([getGame(d), getStandings(d)]);
+  const [game, standings, qrSvg] = await Promise.all([getGame(d), getStandings(d), playerQrSvg(me.qr_token)]);
   const progress = computeProgress(board);
   const r = rankings(standings);
 
@@ -53,7 +55,9 @@ export default async function BoardPage({
       <StatusBanner status={game.status} />
       {sp.msg && <p className="mb-3 rounded-xl bg-white/10 px-4 py-2 text-sm">{sp.msg}</p>}
 
-      <div className="mt-1 flex items-end justify-between gap-3">
+      {game.status !== "closed" && <CodeStrip svg={qrSvg} code={me.short_code} />}
+
+      <div className="mt-5 flex items-end justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-sage">{me.name}&apos;s board</p>
           <p className="font-display mt-1.5 text-[40px] font-semibold leading-none tracking-[-0.02em]">

@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { CodeEntry } from "./CodeEntry";
 
-/** Sticky bottom bar: Scan someone (opens scan help + typed code) and My code. */
+/** Sticky bottom bar: Scan someone (opens scan help + typed code). The player's own code sits at the top of the board. */
 export function ActionBar({ canScan }: { canScan: boolean }) {
   const [open, setOpen] = useState(false);
   return (
@@ -53,9 +52,6 @@ export function ActionBar({ canScan }: { canScan: boolean }) {
             Waiting for the host to start
           </span>
         )}
-        <Link href="/bingo/code" className="btn h-[52px] w-[120px] bg-pine-3 text-[15px] text-snow hover:bg-[#245a47]">
-          My code
-        </Link>
       </div>
     </div>
   );
