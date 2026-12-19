@@ -12,8 +12,9 @@ import { usePoll } from "./usePoll";
 export function Tv() {
   const { data, error } = usePoll<BoardOut>(api.board, 5000);
   // Read after hydration so the server and the browser render the same first HTML.
+  // NEXT_PUBLIC_SITE_URL, when set, is the address guests type. Else use the host this page was opened on.
   const [host, setHost] = useState("");
-  useEffect(() => setHost(window.location.host), []);
+  useEffect(() => setHost(siteHost(process.env.NEXT_PUBLIC_SITE_URL) || window.location.host), []);
   return (
     <Shell wide>
       <main className="chr-tv" data-testid="tv">
@@ -64,6 +65,11 @@ export function Tv() {
       </main>
     </Shell>
   );
+}
+
+/** "https://example.com/" becomes "example.com". */
+function siteHost(url: string | undefined): string {
+  return (url ?? "").trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/\/.*$/, "");
 }
 
 function emptyBuckets() {

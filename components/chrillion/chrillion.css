@@ -238,25 +238,27 @@ body:has(.chr) > div {
   margin: 0;
   opacity: 0;
 }
-/* Timer, points and progress bar stay at the top while the guest scrolls or the keyboard is up. */
+/* Timer, points and progress bar stay at the top while the guest scrolls or the keyboard is up.
+   The page's top padding moves inside this bar, so no strip of bare sky shows above it. The colour matches the top of the sky. */
+.chr-col:has(.chr-sticky) {
+  padding-top: 0;
+}
 .chr-sticky {
   position: sticky;
   top: 0;
   z-index: 5;
   margin: 0 -20px;
-  padding: max(6px, env(safe-area-inset-top)) 20px 6px;
-  background: rgba(8, 13, 36, 0.86);
-  backdrop-filter: blur(8px);
+  padding: max(16px, env(safe-area-inset-top)) 20px 14px;
+  background: linear-gradient(180deg, #0a1230 0, #0a1230 72%, rgba(10, 18, 48, 0) 100%);
 }
-/* Lock in stays at the bottom of the visible area, above the keyboard. */
+/* Lock in stays at the bottom of the visible area, above the keyboard. The backdrop fades up from the page colour, so it has no hard edge. */
 .chr-lockbar {
   position: sticky;
   bottom: 0;
   z-index: 5;
   margin: 0 -20px;
-  padding: 8px 20px max(8px, env(safe-area-inset-bottom));
-  background: rgba(4, 7, 22, 0.86);
-  backdrop-filter: blur(8px);
+  padding: 22px 20px max(8px, env(safe-area-inset-bottom));
+  background: linear-gradient(0deg, #03050d 0, #03050d 55%, rgba(3, 5, 13, 0) 100%);
 }
 .chr-slots {
   display: flex;
@@ -413,7 +415,7 @@ body:has(.chr) > div {
   line-height: 28px;
   font-weight: 500;
 }
-.chr-returning {
+.chr .chr-returning {
   padding: 10px 8px;
   border: 1px solid var(--line);
   border-radius: 12px;

@@ -62,7 +62,10 @@ export function Game() {
           } catch (e) {
             // A dropped connection gets two quiet retries. The server refuses a repeat of an answer it already has.
             if (e instanceof ApiError && e.status === 409) {
-              show(await api.state());
+              const s = await api.state();
+              show(s);
+              // The server already has this answer. When that was the last one, show the results as a first visit, not a returning guest.
+              if (s.phase === "done") setView({ kind: "results", returning: false });
               return;
             }
             if (attempt >= 2 || (e instanceof ApiError && e.status !== 0 && e.status < 500)) throw e;
