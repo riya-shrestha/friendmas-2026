@@ -3,7 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import type { Db } from "@/lib/db";
 import { ensureSchema, resetSchemaCacheForTests } from "@/lib/chrillion/schema";
 import { gradePrompt, cleanInputs } from "@/lib/chrillion/grade";
-import { mockJudge, type JudgeFn } from "@/lib/chrillion/judge";
+import { failingJudge, mockJudge, type JudgeFn } from "@/lib/chrillion/judge";
 import { PROMPTS } from "@/lib/chrillion/prompts";
 
 async function makeDb(): Promise<Db> {
@@ -118,15 +118,69 @@ describe("chrillion grading", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("scores 0 and does not crash when the judge cannot decide (no key, error)", async () => {
+  it("scores an unchecked box as Deep Freeze and caches nothing when the judge cannot decide (no key)", async () => {
     const g = await gradePrompt(db, movie, ["Spiced pear compote"], async () => null);
-    expect(g.points).toBe(0);
-    const rows = await db.query(`SELECT 1 FROM chrillion_judgements`);
-    expect(rows).toHaveLength(0);
+    expect(g).toMatchObject({ tier: "deep_freeze", points: 85, source: "unchecked", countedIndex: 0 });
+    expect(g.slots.map((s) => s.status)).toEqual(["counted", "empty", "empty"]);
+    expect(await db.query(`SELECT 1 FROM chrillion_judgements`)).toHaveLength(0);
   });
 
-  it("falls back to the next backup when the judge is down but a later answer is listed", async () => {
+  it("scores an unchecked box as Deep Freeze when the judge throws, and caches nothing", async () => {
+    const g = await gradePrompt(db, movie, ["Spiced pear compote"], failingJudge);
+    expect(g).toMatchObject({ tier: "deep_freeze", points: 85, source: "unchecked" });
+    expect(await db.query(`SELECT 1 FROM chrillion_judgements`)).toHaveLength(0);
+  });
+
+  it("returns within the deadline when the judge hangs, scores Deep Freeze, and caches nothing", async () => {
+    let aborted = false;
+    // Resolves late with a real verdict. The deadline must drop it.
+    const hang: JudgeFn = (_p, _t, signal) =>
+      new Promise((resolve) => {
+        signal?.addEventListener("abort", () => (aborted = true));
+        setTimeout(() => resolve({ valid: true, canonical: null }), 600);
+      });
+    const t0 = Date.now();
+    const g = await gradePrompt(db, movie, ["Spiced pear compote", "Another odd answer"], hang, 150);
+    const took = Date.now() - t0;
+    expect(took).toBeLessThan(450);
+    expect(g).toMatchObject({ tier: "deep_freeze", source: "unchecked", countedIndex: 0 });
+    expect(aborted).toBe(true);
+    await new Promise((r) => setTimeout(r, 700));
+    expect(await db.query(`SELECT 1 FROM chrillion_judgements`)).toHaveLength(0);
+  });
+
+  it("judges off-list boxes in parallel, not one after the other", async () => {
+    const slow: JudgeFn = async (_p, text) => {
+      await new Promise((r) => setTimeout(r, 300));
+      return { valid: !/invalid/i.test(text), canonical: null };
+    };
+    const t0 = Date.now();
+    const g = await gradePrompt(db, movie, ["invalid one", "invalid two", "Spiced pear compote"], slow, 2000);
+    expect(Date.now() - t0).toBeLessThan(800);
+    expect(g.countedIndex).toBe(2);
+    expect(g.source).toBe("unlisted");
+  });
+
+  it("skips an invalid box and counts a later unchecked box as Deep Freeze", async () => {
+    const mixed: JudgeFn = async (_p, text) => {
+      if (/invalid/i.test(text)) return { valid: false, canonical: null };
+      throw new Error("down");
+    };
+    const g = await gradePrompt(db, movie, ["invalid one", "Spiced pear compote"], mixed);
+    expect(g.countedIndex).toBe(1);
+    expect(g.source).toBe("unchecked");
+    expect(g.slots.map((s) => s.status)).toEqual(["skipped", "counted", "empty"]);
+  });
+
+  it("counts the first box in box order: an unchecked box 1 beats a listed box 2", async () => {
     const g = await gradePrompt(db, movie, ["Spiced pear compote", rowOf("slush")[0]], async () => null);
+    expect(g.countedIndex).toBe(0);
+    expect(g.tier).toBe("deep_freeze");
+    expect(g.slots.map((s) => s.status)).toEqual(["counted", "unused", "empty"]);
+  });
+
+  it("falls back to a listed later box when box 1 is invalid and the judge is down for nothing else", async () => {
+    const g = await gradePrompt(db, movie, ["invalid x", rowOf("slush")[0]], mockJudge);
     expect(g.countedIndex).toBe(1);
     expect(g.tier).toBe("slush");
   });

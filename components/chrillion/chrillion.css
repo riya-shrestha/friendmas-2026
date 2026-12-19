@@ -722,10 +722,17 @@ body:has(.chr) > div {
   font-size: 48px;
   line-height: 56px;
   color: var(--ink);
-  overflow-wrap: anywhere;
 }
+/* The address is 36 px so a long host such as friendmas-2026-tau.vercel.app fits on one line. The host never breaks. "/chrillion" sits under it. */
 .chr-tv-wait-url {
   font-weight: 500;
+  font-size: 36px;
+  line-height: 44px;
+}
+.chr-tv-host,
+.chr-tv-path {
+  display: block;
+  white-space: nowrap;
 }
 .chr-tv-wait-small {
   margin-top: 16px;

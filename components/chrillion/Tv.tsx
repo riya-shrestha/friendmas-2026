@@ -10,7 +10,7 @@ import { usePoll } from "./usePoll";
 
 /** Large-screen board: live top 3 with their constellations, the distribution and the player count. Polls every 5 s. */
 export function Tv() {
-  const { data, error } = usePoll<BoardOut>(api.board, 5000);
+  const { data, error } = usePoll<BoardOut>(() => api.board(new URLSearchParams(window.location.search).get("e2e")), 5000);
   // Read after hydration so the server and the browser render the same first HTML.
   // NEXT_PUBLIC_SITE_URL, when set, is the address guests type. Else use the host this page was opened on.
   const [host, setHost] = useState("");
@@ -52,7 +52,12 @@ export function Tv() {
           ) : (
             <div className="chr-tv-wait" data-testid="tv-empty" data-key="">
               <p className="chr-tv-wait-big">Play on your phone</p>
-              {host ? <p className="chr-tv-wait-big chr-tv-wait-url">{host}/chrillion</p> : null}
+              {host ? (
+                <p className="chr-tv-wait-big chr-tv-wait-url">
+                  <span className="chr-tv-host">{host}</span>
+                  <span className="chr-tv-path">/chrillion</span>
+                </p>
+              ) : null}
               <p className="chr-tv-wait-small">{data ? "Waiting for the first guest to finish." : "Loading the board."}</p>
             </div>
           )}

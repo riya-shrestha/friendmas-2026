@@ -137,8 +137,22 @@ export function AnswerScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [left]);
 
-  // Short screen with a box in focus: the question moves into the sticky bar as one line, and the hint goes away.
-  const compact = typing && short;
+  // Short screen with a box in focus and the full heading scrolled out of view: the question moves into the sticky bar as one line, and the hint goes away.
+  // titleSeen is true while any part of the heading shows below the sticky bar, so the line and the heading are never on screen together.
+  const [titleSeen, setTitleSeen] = useState(true);
+  const stickyRef = useRef<HTMLDivElement | null>(null);
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const compact = typing && short && !titleSeen;
+  useEffect(() => {
+    const title = titleRef.current;
+    const bar = stickyRef.current;
+    if (!title || !bar || typeof IntersectionObserver === "undefined") return;
+    // The bar covers the top of the page, so "in view" means below the bar's current height. The observer is rebuilt when the compact line
+    // changes that height, so showing the line cannot flip the answer back and forth.
+    const io = new IntersectionObserver(([e]) => setTitleSeen(e.isIntersecting), { rootMargin: `-${Math.ceil(bar.getBoundingClientRect().height)}px 0px 0px 0px` });
+    io.observe(title);
+    return () => io.disconnect();
+  }, [compact, typing, short]);
   const canLock = inputs.some((v) => v.trim());
   const low = left <= 10000;
   // Return locks in on the last box, and on an empty box once something is typed. Everywhere else it goes to the next box.
@@ -147,7 +161,7 @@ export function AnswerScreen({
 
   return (
     <main className="chr-page" data-testid="answer-screen" data-index={index} data-prompt-id={prompt.id}>
-      <div className="chr-sticky" data-testid="answer-sticky">
+      <div className="chr-sticky" data-testid="answer-sticky" ref={stickyRef}>
         <div className="chr-top">
           <span className={`chr-timer${low ? " low" : ""}`} data-testid="timer" data-key="" aria-label="Time left">
             {fmt(left)}
@@ -168,7 +182,7 @@ export function AnswerScreen({
       <p className="chr-cap">
         Prompt {index + 1} of 7
       </p>
-      <h1 className="chr-prompt" data-testid="prompt-title" data-key="">
+      <h1 className="chr-prompt" data-testid="prompt-title" data-key="" ref={titleRef}>
         {prompt.line}
       </h1>
       {prompt.detail ? <p className="chr-detail">{prompt.detail}</p> : null}
@@ -267,6 +281,7 @@ function revealNote(a: AnswerOut): string {
   const n = a.countedIndex + 1;
   const lead = n > 1 ? `Answer ${n} counted. ` : "";
   if (a.tier === "snowflake") return `${lead}You found the one hidden answer for this prompt.`;
+  if (a.source === "unchecked") return `${lead}We couldn't check this one, so it counts as very rare.`;
   if (a.source === "unlisted") return `${lead}It is not on our list, so it is very rare.`;
   return `${lead}${tierInfo(a.tier).blurb}.`;
 }
