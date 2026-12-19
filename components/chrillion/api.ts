@@ -38,5 +38,5 @@ export const api = {
   start: () => call<StateOut>("/api/chrillion/start", post()),
   answer: (index: number, inputs: string[]) => call<{ answer: AnswerOut; total: number; done: boolean }>("/api/chrillion/answer", post({ index, inputs })),
   results: () => call<ResultsOut>("/api/chrillion/results"),
-  board: () => call<BoardOut>("/api/chrillion/board"),
+  board: (run?: string | null) => call<BoardOut>(`/api/chrillion/board${run ? `?e2e=${encodeURIComponent(run)}` : ""}`),
 };

@@ -23,11 +23,37 @@ export function roundMs(): number {
   return (Number.isFinite(n) && n >= 2 && n <= 600 ? n : DEFAULT_ROUND_SECONDS) * 1000;
 }
 
-/** Test guests (the E2E run on the live site) have names that start with "__e2e". They play normally but never count in tonight's numbers. */
+/**
+ * Test guests (the E2E run on the live site) have names that start with "__e2e". They play normally but never count in tonight's numbers.
+ * A test guest named "__e2e-<runid>-<name>" sees shared numbers over the finished guests of the same run only, so the guests of one run form their own small party.
+ */
 export const TEST_NAME_PREFIX = "__e2e";
 export const isTestName = (name: string): boolean => name.startsWith(TEST_NAME_PREFIX);
 // SQL twin of isTestName. left() avoids LIKE, where "_" is a wildcard.
 const REAL_PLAYER_SQL = `left(p.name, ${TEST_NAME_PREFIX.length}) <> '${TEST_NAME_PREFIX}'`;
+
+export const RUN_ID_RE = /^[a-z0-9]{4,16}$/;
+/** The run id in a name like "__e2e-<runid>-<name>", or null. */
+export function testRunId(name: string): string | null {
+  const m = /^__e2e-([a-z0-9]{4,16})-/.exec(name);
+  return m ? m[1] : null;
+}
+/** Which finished guests a view counts. `run` is a test run id (only that run's guests). Without it, real guests only, plus `includeId` (a test guest with no valid run id sees their own result among them). */
+export interface Pool {
+  run?: string | null;
+  includeId?: number | null;
+}
+/** SQL condition over p.name and p.id for a pool. Its parameters start at $`first`. */
+function poolSql(pool: Pool, first: number): { sql: string; params: unknown[] } {
+  if (pool.run) return { sql: `left(p.name, char_length($${first}::text)) = $${first}::text`, params: [`${TEST_NAME_PREFIX}-${pool.run}-`] };
+  return { sql: `(${REAL_PLAYER_SQL} OR p.id = $${first})`, params: [pool.includeId ?? 0] };
+}
+/** Validate a run id from a query string. Returns null for none, throws for a bad one. */
+export function parseRunParam(raw: string | null): string | null {
+  if (raw === null || raw === "") return null;
+  if (!RUN_ID_RE.test(raw)) throw new PlayError("That run id is not valid.", 400);
+  return raw;
+}
 
 export function cleanName(raw: unknown): string {
   const s = typeof raw === "string" ? raw : "";
@@ -145,13 +171,14 @@ interface FinishedRow {
   depth: number;
 }
 
-/** Finished players. Test guests are left out unless `includeId` names one of them (their own results page). */
-async function finishedPlayers(db: Db, includeId: number | null = null): Promise<FinishedRow[]> {
+/** Finished players in a pool. Real guests by default. */
+async function finishedPlayers(db: Db, pool: Pool = {}): Promise<FinishedRow[]> {
+  const w = poolSql(pool, 1);
   return db.query<FinishedRow>(
     `SELECT p.id, p.name, COALESCE(SUM(a.points), 0)::int AS total, COALESCE(SUM(a.depth), 0)::float8 AS depth
      FROM chrillion_players p JOIN chrillion_answers a ON a.player_id = p.id
-     WHERE p.finished_at IS NOT NULL AND (${REAL_PLAYER_SQL} OR p.id = $1) GROUP BY p.id, p.name`,
-    [includeId ?? 0],
+     WHERE p.finished_at IS NOT NULL AND ${w.sql} GROUP BY p.id, p.name`,
+    w.params,
   );
 }
 
@@ -177,9 +204,13 @@ async function tiersFor(db: Db, ids: number[]): Promise<Map<number, (TierKey | n
   return map;
 }
 
-/** Live board for the TV page and the results screens. Shows names, totals and tiers. Never answer text. */
-export async function getBoard(db: Db): Promise<BoardOut> {
-  const finished = await finishedPlayers(db);
+/** Live board for the TV page and the results screens. Shows names, totals and tiers. Never answer text. `run` shows one test run's guests instead of the real ones. */
+export async function getBoard(db: Db, run: string | null = null): Promise<BoardOut> {
+  return boardForPool(db, { run });
+}
+
+async function boardForPool(db: Db, pool: Pool): Promise<BoardOut> {
+  const finished = await finishedPlayers(db, pool);
   const top = rankPlayers(finished).slice(0, 3);
   return boardFrom(finished, await tiersFor(db, top.map((t) => t.id)));
 }
@@ -189,23 +220,26 @@ export async function getResults(db: Db, playerId: number): Promise<ResultsOut |
   const player = await getPlayer(db, playerId);
   if (!player || !player.finished) return null;
   const mine = await myAnswers(db, playerId);
-  // Tonight's numbers never include test guests. A test guest still sees their own result, ranked among the real players.
-  const finished = await finishedPlayers(db);
-  const me = rankPlayers(await finishedPlayers(db, playerId)).find((p) => p.id === playerId);
+  // A real guest sees real guests only. A test guest named __e2e-<runid>-<name> sees only the guests of that run.
+  const run = testRunId(player.name);
+  const pool: Pool = run ? { run } : { includeId: playerId };
+  const finished = await finishedPlayers(db, pool);
+  const me = rankPlayers(finished).find((p) => p.id === playerId);
   if (!me) return null;
   const others = finished.filter((p) => p.id !== playerId);
-  // Per-answer percents use the same players as the player count: finished, not a test guest, and not this guest.
+  // Per-answer percents use the same guests as the player count, without this guest.
+  const w = poolSql(pool, 2);
   const everyone = await db.query<{ prompt_idx: number; points: number }>(
     `SELECT a.prompt_idx, a.points FROM chrillion_answers a JOIN chrillion_players p ON p.id = a.player_id
-     WHERE p.finished_at IS NOT NULL AND ${REAL_PLAYER_SQL} AND a.player_id <> $1`,
-    [playerId],
+     WHERE p.finished_at IS NOT NULL AND ${w.sql} AND a.player_id <> $1`,
+    [playerId, ...w.params],
   );
   // An answer is higher only on points. The same tier is a tie, so it does not count as higher.
   const answers = mine.map((a) => {
     const rest = everyone.filter((e) => e.prompt_idx === a.index).map((e) => [e.points] as const);
     return { ...a, higherThanPct: higherThanPct([a.points], rest) };
   });
-  const board = await getBoard(db);
+  const board = await boardForPool(db, pool);
   return {
     me: { id: me.id, name: me.name, total: me.total, rank: me.rank, higherThanPct: higherThanPct([me.total, me.depth], others.map((o) => [o.total, o.depth] as const)) },
     answers,

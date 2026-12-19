@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
 import type { Db } from "@/lib/db";
 import { ensureSchema, resetSchemaCacheForTests } from "@/lib/chrillion/schema";
-import { getBoard, getResults, getState, isTestName, joinPlayer, PlayError, startPrompt, submitAnswer } from "@/lib/chrillion/play";
+import { getBoard, getResults, getState, isTestName, joinPlayer, parseRunParam, PlayError, startPrompt, submitAnswer, testRunId } from "@/lib/chrillion/play";
 import { mockJudge } from "@/lib/chrillion/judge";
 import { PROMPTS } from "@/lib/chrillion/prompts";
 
@@ -159,15 +159,15 @@ describe("chrillion test guests stay out of tonight's numbers", () => {
     expect(r2!.answers.every((a) => a.higherThanPct === 100)).toBe(true);
     expect(r2!.me.rank).toBe(1);
 
-    // The test guest plays normally and sees their own total, compared with the real players only.
+    // A test guest sees only the guests of their own run, never the real players.
     const rt = await getResults(db, test);
     expect(rt!.me.total).toBe(700);
     expect(rt!.me.name).toBe("__e2e-run1-Aria");
-    expect(rt!.me.higherThanPct).toBe(100);
+    expect(rt!.me.higherThanPct).toBe(0);
     expect(rt!.me.rank).toBe(1);
-    expect(rt!.answers.every((a) => a.higherThanPct === 100)).toBe(true);
+    expect(rt!.answers.every((a) => a.higherThanPct === 0)).toBe(true);
     expect(rt!.board.count).toBe(2);
-    expect(rt!.board.top3.some((p) => isTestName(p.name))).toBe(false);
+    expect(rt!.board.top3.map((p) => p.name)).toEqual(["__e2e-run1-Aria", "__e2e-run1-Ben"]);
   });
 
   it("shows an empty board when only test guests have played", async () => {
@@ -175,6 +175,62 @@ describe("chrillion test guests stay out of tonight's numbers", () => {
     const board = await getBoard(db);
     expect(board.count).toBe(0);
     expect(board.top3).toEqual([]);
+  });
+});
+
+describe("chrillion run-scoped test pools", () => {
+  it("parses run ids from names and query values", () => {
+    expect(testRunId("__e2e-ab12cd-Aria")).toBe("ab12cd");
+    expect(testRunId("__e2e-abc-Aria")).toBeNull();
+    expect(testRunId("__e2e-ABCD-Aria")).toBeNull();
+    expect(testRunId("Aria")).toBeNull();
+    expect(parseRunParam(null)).toBeNull();
+    expect(parseRunParam("ab12cd")).toBe("ab12cd");
+    expect(() => parseRunParam("a")).toThrow(PlayError);
+    expect(() => parseRunParam("x'; drop")).toThrow(PlayError);
+    expect(() => parseRunParam("a".repeat(17))).toThrow(PlayError);
+  });
+
+  it("real players never see any test player in any number", async () => {
+    const real = await playGame(db, "Real", SLUSH);
+    await playGame(db, "__e2e-run1-Aria", FLAKE);
+    await playGame(db, "__e2e-run2-Ben", FLAKE);
+    const r = await getResults(db, real);
+    expect(r!.board.count).toBe(1);
+    expect(r!.me.higherThanPct).toBeNull();
+    expect(r!.answers.every((a) => a.higherThanPct === null)).toBe(true);
+    expect(r!.board.top3.map((p) => p.name)).toEqual(["Real"]);
+    expect((await getBoard(db)).count).toBe(1);
+  });
+
+  it("a test player sees only the finished players of the same run", async () => {
+    await playGame(db, "Real", FLAKE);
+    const a = await playGame(db, "__e2e-run1-Aria", ICICLE);
+    await playGame(db, "__e2e-run1-Ben", SLUSH);
+    await playGame(db, "__e2e-run1-Cleo", FLAKE);
+    const r = await getResults(db, a);
+    expect(r!.board.count).toBe(3);
+    expect(r!.board.top3.map((p) => p.name)).toEqual(["__e2e-run1-Cleo", "__e2e-run1-Aria", "__e2e-run1-Ben"]);
+    expect(r!.board.buckets.reduce((s, b) => s + b.count, 0)).toBe(3);
+    expect(r!.me.rank).toBe(2);
+    expect(r!.me.higherThanPct).toBe(50);
+    expect(r!.answers.every((x) => x.higherThanPct === 50)).toBe(true);
+  });
+
+  it("two runs do not mix, and an unfinished run guest is not counted", async () => {
+    const a = await playGame(db, "__e2e-run1-Aria", ICICLE);
+    const b = await playGame(db, "__e2e-run2-Ben", SLUSH);
+    await joinPlayer(db, null, "__e2e-run1-Ghost");
+    const ra = await getResults(db, a);
+    const rb = await getResults(db, b);
+    expect(ra!.board.count).toBe(1);
+    expect(ra!.me.higherThanPct).toBeNull();
+    expect(rb!.board.count).toBe(1);
+    expect(rb!.board.top3.map((p) => p.name)).toEqual(["__e2e-run2-Ben"]);
+    expect((await getBoard(db, "run1")).top3.map((p) => p.name)).toEqual(["__e2e-run1-Aria"]);
+    expect((await getBoard(db, "run2")).count).toBe(1);
+    expect((await getBoard(db, "run3")).count).toBe(0);
+    expect((await getBoard(db)).count).toBe(0);
   });
 });
 

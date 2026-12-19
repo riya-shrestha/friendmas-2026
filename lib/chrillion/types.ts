@@ -7,7 +7,8 @@ export interface SlotResult {
 }
 
 /** How the counted answer was found. */
-export type Source = "list" | "alias" | "unlisted";
+/** "unchecked": the judge could not answer, so the typed text counts as an unlisted answer. */
+export type Source = "list" | "alias" | "unlisted" | "unchecked";
 
 export interface AnswerOut {
   index: number;

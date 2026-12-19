@@ -9,8 +9,14 @@ export interface Verdict {
   canonical: string | null;
 }
 
-/** A judge returns null when it cannot decide (no key, network error, refusal). The caller then scores 0. */
-export type JudgeFn = (prompt: Pick<Prompt, "id" | "text" | "detail" | "answers">, text: string) => Promise<Verdict | null>;
+/**
+ * A judge returns null when it cannot decide (no key, network error, refusal, timeout), or it throws. The answer is then "unchecked".
+ * It scores like an accepted off-list answer and is never cached. `signal` aborts at the grading deadline.
+ */
+export type JudgeFn = (prompt: Pick<Prompt, "id" | "text" | "detail" | "answers">, text: string, signal?: AbortSignal) => Promise<Verdict | null>;
+
+/** Longest the answer request waits for all judge calls together. The SDK call timeout is the same. */
+export const JUDGE_DEADLINE_MS = 8000;
 
 /** Test judge: valid unless the text contains "invalid". Never returns an alias. */
 export const mockJudge: JudgeFn = async (_prompt, text) => ({ valid: !/invalid/i.test(text), canonical: null });
@@ -48,48 +54,59 @@ export interface LiveCall {
 }
 
 /** One call to Claude Haiku. Reads the key at call time. Never logs the key. */
-export async function callLiveJudge(prompt: Pick<Prompt, "text" | "detail" | "answers" | "id">, text: string): Promise<LiveCall> {
+export async function callLiveJudge(prompt: Pick<Prompt, "text" | "detail" | "answers" | "id">, text: string, signal?: AbortSignal): Promise<LiveCall> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
-    console.warn("chrillion judge: ANTHROPIC_API_KEY is not set; the answer scores as unmatched");
+    console.warn("chrillion judge: ANTHROPIC_API_KEY is not set; the answer is unchecked");
     return { verdict: null };
   }
   try {
-    const client = new Anthropic({ apiKey, timeout: 12000, maxRetries: 1 });
-    const res = await client.messages.create({
-      model: JUDGE_MODEL,
-      max_tokens: 1024,
-      system: systemText(prompt),
-      messages: [{ role: "user", content: `Answer to judge:\n<<<\n${text}\n>>>` }],
-      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
-    });
+    const client = new Anthropic({ apiKey, timeout: JUDGE_DEADLINE_MS, maxRetries: 0 });
+    const res = await client.messages.create(
+      {
+        model: JUDGE_MODEL,
+        max_tokens: 1024,
+        system: systemText(prompt),
+        messages: [{ role: "user", content: `Answer to judge:\n<<<\n${text}\n>>>` }],
+        output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+      },
+      { signal },
+    );
     const meta = { id: res.id, inputTokens: res.usage?.input_tokens, outputTokens: res.usage?.output_tokens };
     if (res.stop_reason === "refusal") {
-      console.warn(`chrillion judge: refusal for prompt ${prompt.id}; the answer scores as unmatched`);
-      return { verdict: null, ...meta };
+      // A refusal means the answer itself was unacceptable, so it is invalid (not "unchecked", which would score Deep Freeze).
+      console.warn(`chrillion judge: refusal for prompt ${prompt.id}; the answer is invalid`);
+      return { verdict: { valid: false, canonical: null }, ...meta };
     }
     if (res.stop_reason === "max_tokens") {
-      console.warn(`chrillion judge: output cut off for prompt ${prompt.id}; the answer scores as unmatched`);
+      console.warn(`chrillion judge: output cut off for prompt ${prompt.id}; the answer is unchecked`);
       return { verdict: null, ...meta };
     }
     const block = res.content.find((b) => b.type === "text");
     const parsed = block && block.type === "text" ? JSON.parse(block.text) : null;
     if (!parsed || typeof parsed.valid !== "boolean") {
-      console.warn(`chrillion judge: unreadable reply for prompt ${prompt.id}; the answer scores as unmatched`);
+      console.warn(`chrillion judge: unreadable reply for prompt ${prompt.id}; the answer is unchecked`);
       return { verdict: null, ...meta };
     }
     const canonical = typeof parsed.canonical === "string" && parsed.canonical.trim() ? parsed.canonical.trim() : null;
     return { verdict: { valid: parsed.valid, canonical }, ...meta };
   } catch (e) {
     const status = (e as { status?: number })?.status;
-    console.warn(`chrillion judge: call failed for prompt ${prompt.id}${status ? ` (HTTP ${status})` : ""}; the answer scores as unmatched`);
+    console.warn(`chrillion judge: call failed for prompt ${prompt.id}${status ? ` (HTTP ${status})` : ""}; the answer is unchecked`);
     return { verdict: null };
   }
 }
 
-export const liveJudge: JudgeFn = async (prompt, text) => (await callLiveJudge(prompt, text)).verdict;
+export const liveJudge: JudgeFn = async (prompt, text, signal) => (await callLiveJudge(prompt, text, signal)).verdict;
 
-/** CHRILLION_JUDGE=mock switches to the fake judge. Read at call time. */
+/** Test judge that always fails, to exercise the unchecked path. */
+export const failingJudge: JudgeFn = async () => {
+  throw new Error("mock judge failure");
+};
+
+/** CHRILLION_JUDGE=mock switches to the fake judge, mock-fail to one that always fails. Read at call time. */
 export function defaultJudge(): JudgeFn {
-  return process.env.CHRILLION_JUDGE === "mock" ? mockJudge : liveJudge;
+  const mode = process.env.CHRILLION_JUDGE;
+  if (mode === "mock-fail") return failingJudge;
+  return mode === "mock" ? mockJudge : liveJudge;
 }
