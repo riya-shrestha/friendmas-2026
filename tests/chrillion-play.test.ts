@@ -1,0 +1,159 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { PGlite } from "@electric-sql/pglite";
+import type { Db } from "@/lib/db";
+import { ensureSchema, resetSchemaCacheForTests } from "@/lib/chrillion/schema";
+import { getBoard, getResults, getState, isTestName, joinPlayer, PlayError, startPrompt, submitAnswer } from "@/lib/chrillion/play";
+import { mockJudge } from "@/lib/chrillion/judge";
+import { PROMPTS } from "@/lib/chrillion/prompts";
+
+async function makeDb(): Promise<Db> {
+  const pg = new PGlite();
+  const db: Db = { query: async (text, params = []) => (await pg.query(text, params as never[])).rows as never };
+  resetSchemaCacheForTests();
+  await ensureSchema(db);
+  return db;
+}
+
+const pick = (promptIdx: number, tier: string) => String(PROMPTS[promptIdx].answers.find((r) => r[1] === tier)![0]);
+
+/** Join and play all 7 prompts with one answer per prompt. */
+async function playGame(db: Db, name: string, tiers: string[]): Promise<number> {
+  const id = await joinPlayer(db, null, name);
+  for (let i = 0; i < 7; i++) {
+    await submitAnswer(db, id, i, tiers[i] ? [pick(i, tiers[i])] : [""], mockJudge);
+    if (i < 6) await startPrompt(db, id);
+  }
+  return id;
+}
+
+const SLUSH = Array(7).fill("slush");
+const FLAKE = Array(7).fill("snowflake");
+const ICICLE = Array(7).fill("icicle");
+
+let db: Db;
+beforeEach(async () => {
+  db = await makeDb();
+});
+
+describe("chrillion one play per guest", () => {
+  it("returns the same player for a guest who already has one", async () => {
+    const id = await joinPlayer(db, null, "Aria");
+    expect(await joinPlayer(db, id, "Mallory")).toBe(id);
+    const rows = await db.query(`SELECT 1 FROM chrillion_players`);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("refuses an empty name", async () => {
+    await expect(joinPlayer(db, null, "   ")).rejects.toBeInstanceOf(PlayError);
+  });
+
+  it("refuses a repeat, an out-of-order prompt and a prompt after the 7th", async () => {
+    const id = await joinPlayer(db, null, "Aria");
+    await submitAnswer(db, id, 0, [pick(0, "slush")], mockJudge);
+    await expect(submitAnswer(db, id, 0, [pick(0, "snowflake")], mockJudge)).rejects.toMatchObject({ status: 409 });
+    await expect(submitAnswer(db, id, 2, ["Elf"], mockJudge)).rejects.toMatchObject({ status: 409 });
+    for (let i = 1; i < 7; i++) await submitAnswer(db, id, i, [pick(i, "slush")], mockJudge);
+    await expect(submitAnswer(db, id, 6, ["Elf"], mockJudge)).rejects.toMatchObject({ status: 409 });
+    await expect(submitAnswer(db, id, 7, ["Elf"], mockJudge)).rejects.toMatchObject({ status: 400 });
+    const st = await getState(db, id);
+    expect(st.phase).toBe("done");
+    expect(st.total).toBe(70);
+  });
+
+  it("keeps the timer state: answering after join, between after an answer", async () => {
+    const id = await joinPlayer(db, null, "Aria");
+    expect((await getState(db, id)).phase).toBe("answering");
+    await submitAnswer(db, id, 0, [], mockJudge);
+    expect((await getState(db, id)).phase).toBe("between");
+    await startPrompt(db, id);
+    expect((await getState(db, id)).phase).toBe("answering");
+  });
+});
+
+describe("chrillion results and board", () => {
+  it("shows no result until the 7th answer", async () => {
+    const id = await joinPlayer(db, null, "Aria");
+    expect(await getResults(db, id)).toBeNull();
+  });
+
+  it("ranks players and computes the percentages", async () => {
+    const a = await playGame(db, "Aria", ["slush", "snowball", "icicle", "deep_freeze", "snowflake", "", ""]);
+    const alone = await getResults(db, a);
+    expect(alone!.me.total).toBe(285);
+    expect(alone!.me.higherThanPct).toBeNull();
+    const b = await playGame(db, "Ben", ICICLE);
+    const c = await playGame(db, "Cleo", SLUSH);
+    const res = await getResults(db, a);
+    expect(res!.me.higherThanPct).toBe(50);
+    expect(res!.board.count).toBe(3);
+    expect(res!.board.top3.map((p) => [p.name, p.total])).toEqual([
+      ["Ben", 420],
+      ["Aria", 285],
+      ["Cleo", 70],
+    ]);
+    expect(res!.answers[0].higherThanPct).toBe(0); // ties with Cleo, below Ben
+    expect(res!.answers[3].higherThanPct).toBe(100);
+    expect(b).toBeGreaterThan(a);
+    expect(c).toBeGreaterThan(b);
+  });
+});
+
+describe("chrillion test guests stay out of tonight's numbers", () => {
+  it("recognises the prefix", () => {
+    expect(isTestName("__e2e-abc-Aria")).toBe(true);
+    expect(isTestName("Aria")).toBe(false);
+    expect(isTestName("a__e2e")).toBe(false);
+  });
+
+  it("leaves __e2e players out of the count, distribution, top 3 and every percentile", async () => {
+    const real1 = await playGame(db, "Real One", SLUSH);
+    const real2 = await playGame(db, "Real Two", ICICLE);
+    const test = await playGame(db, "__e2e-run1-Aria", FLAKE);
+    await playGame(db, "__e2e-run1-Ben", FLAKE);
+
+    const board = await getBoard(db);
+    expect(board.count).toBe(2);
+    expect(board.top3.map((p) => p.name)).toEqual(["Real Two", "Real One"]);
+    expect(board.buckets.reduce((s, b) => s + b.count, 0)).toBe(2);
+    expect(board.buckets[6].count).toBe(0);
+    expect(board.median).toBe(245);
+
+    const r1 = await getResults(db, real1);
+    expect(r1!.me.higherThanPct).toBe(0);
+    expect(r1!.answers.every((a) => a.higherThanPct === 0)).toBe(true);
+    expect(r1!.board.count).toBe(2);
+    const r2 = await getResults(db, real2);
+    expect(r2!.me.higherThanPct).toBe(100);
+    expect(r2!.answers.every((a) => a.higherThanPct === 100)).toBe(true);
+    expect(r2!.me.rank).toBe(1);
+
+    // The test guest plays normally and sees their own total, compared with the real players only.
+    const rt = await getResults(db, test);
+    expect(rt!.me.total).toBe(700);
+    expect(rt!.me.name).toBe("__e2e-run1-Aria");
+    expect(rt!.me.higherThanPct).toBe(100);
+    expect(rt!.me.rank).toBe(1);
+    expect(rt!.answers.every((a) => a.higherThanPct === 100)).toBe(true);
+    expect(rt!.board.count).toBe(2);
+    expect(rt!.board.top3.some((p) => isTestName(p.name))).toBe(false);
+  });
+
+  it("shows an empty board when only test guests have played", async () => {
+    await playGame(db, "__e2e-x-A", SLUSH);
+    const board = await getBoard(db);
+    expect(board.count).toBe(0);
+    expect(board.top3).toEqual([]);
+  });
+});
+
+describe("chrillion schema", () => {
+  it("can be created twice and by two callers at once", async () => {
+    const pg = new PGlite();
+    const fresh: Db = { query: async (text, params = []) => (await pg.query(text, params as never[])).rows as never };
+    resetSchemaCacheForTests();
+    await Promise.all([ensureSchema(fresh), ensureSchema(fresh)]);
+    resetSchemaCacheForTests();
+    await ensureSchema(fresh);
+    expect(await fresh.query(`SELECT 1 FROM chrillion_players`)).toEqual([]);
+  });
+});
