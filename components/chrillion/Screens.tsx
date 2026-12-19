@@ -6,11 +6,7 @@ import type { AnswerOut, PromptInfo } from "@/lib/chrillion/types";
 import { api, ApiError } from "./api";
 import { Constellation, TierLegend, TierStar } from "./Stars";
 
-const SLOTS = [
-  { placeholder: "Your best answer", hint: "next" },
-  { placeholder: "Backup if it misses", hint: "next" },
-  { placeholder: "Another backup", hint: "go" },
-] as const;
+const SLOTS = [{ placeholder: "Your best answer" }, { placeholder: "Backup if it misses" }, { placeholder: "Another backup" }] as const;
 
 export function JoinScreen({ onJoined }: { onJoined: () => void }) {
   const [name, setName] = useState("");
@@ -74,6 +70,8 @@ export function JoinScreen({ onJoined }: { onJoined: () => void }) {
   );
 }
 
+const SHORT_VIEW_PX = 600;
+
 function fmt(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -108,6 +106,19 @@ export function AnswerScreen({
   inputsRef.current = inputs;
   // True while an answer box has focus (the phone keyboard is up). The constellation preview shrinks then, so the timer and Lock in stay on screen.
   const [typing, setTyping] = useState(false);
+  // True on a short visible area (keyboard up, or a small phone in landscape). On a tall screen the preview stays and the boxes do not jump.
+  const [short, setShort] = useState(false);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const update = () => setShort((vv ? vv.height : window.innerHeight) < SHORT_VIEW_PX);
+    update();
+    vv?.addEventListener("resize", update);
+    window.addEventListener("resize", update);
+    return () => {
+      vv?.removeEventListener("resize", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250);
@@ -128,6 +139,8 @@ export function AnswerScreen({
 
   const canLock = inputs.some((v) => v.trim());
   const low = left <= 10000;
+  // Return locks in on the last box, and on an empty box once something is typed. Everywhere else it goes to the next box.
+  const returnLocks = (i: number) => i >= SLOT_COUNT - 1 || (canLock && !inputs[i].trim());
   const shown: (TierKey | null | undefined)[] = Array.from({ length: 7 }, (_, i) => (i < tiers.length ? tiers[i] : undefined));
 
   return (
@@ -152,7 +165,7 @@ export function AnswerScreen({
         {prompt.line}
       </h1>
       {prompt.detail ? <p className="chr-detail">{prompt.detail}</p> : null}
-      <div className={`chr-preview${typing ? " collapsed" : ""}`} data-testid="answer-preview">
+      <div className={`chr-preview${typing && short ? " collapsed" : ""}`} data-testid="answer-preview">
         <Constellation seed={seed} tiers={shown} current={index} height={150} starSize={56} />
       </div>
       <div
@@ -184,7 +197,7 @@ export function AnswerScreen({
               autoCorrect="off"
               autoCapitalize="words"
               spellCheck={false}
-              enterKeyHint={slot.hint}
+              enterKeyHint={returnLocks(i) ? "go" : "next"}
               onChange={(e) => setInputs((cur) => cur.map((x, j) => (j === i ? e.target.value : x)))}
               onKeyDown={(e) => {
                 if (e.key !== "Enter") return;
