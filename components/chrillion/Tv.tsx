@@ -31,7 +31,7 @@ export function Tv() {
             <b data-testid="tv-count">{data ? data.count : 0}</b> {data?.count === 1 ? "player has" : "players have"} finished
           </p>
         </header>
-        <section aria-label="Top 3">
+        <section className="chr-tv-main" aria-label="Top 3">
           {data && data.top3.length ? (
             <ol className="chr-tv-list" data-key="" style={{ listStyle: "none" }}>
               {data.top3.map((p, i) => (
@@ -50,9 +50,11 @@ export function Tv() {
               ))}
             </ol>
           ) : (
-            <p className="chr-tv-wait" data-key="">
-              {data ? "Waiting for the first guest to finish." : "Loading the board."}
-            </p>
+            <div className="chr-tv-wait" data-testid="tv-empty" data-key="">
+              <p className="chr-tv-wait-big">Play on your phone</p>
+              {host ? <p className="chr-tv-wait-big chr-tv-wait-url">{host}/chrillion</p> : null}
+              <p className="chr-tv-wait-small">{data ? "Waiting for the first guest to finish." : "Loading the board."}</p>
+            </div>
           )}
         </section>
         <section className="chr-tv-side" aria-labelledby="chr-tv-dist-h">

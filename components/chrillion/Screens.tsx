@@ -137,6 +137,8 @@ export function AnswerScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [left]);
 
+  // Short screen with a box in focus: the question moves into the sticky bar as one line, and the hint goes away.
+  const compact = typing && short;
   const canLock = inputs.some((v) => v.trim());
   const low = left <= 10000;
   // Return locks in on the last box, and on an empty box once something is typed. Everywhere else it goes to the next box.
@@ -157,6 +159,11 @@ export function AnswerScreen({
         <div className={`chr-bar${low ? " low" : ""}`} aria-hidden="true">
           <span style={{ width: `${Math.min(100, (left / durationMs) * 100)}%` }} />
         </div>
+        {compact ? (
+          <p className="chr-compact-q" data-testid="compact-question">
+            {prompt.line}
+          </p>
+        ) : null}
       </div>
       <p className="chr-cap">
         Prompt {index + 1} of 7
@@ -212,7 +219,11 @@ export function AnswerScreen({
           </div>
         ))}
       </div>
-      <p className="chr-small">Return goes to the next backup. Return on an empty backup locks in. Your first valid answer counts.</p>
+      {compact ? null : (
+        <p className="chr-small" data-testid="answer-hint">
+          Return goes to the next backup. Return on an empty backup locks in. Your first valid answer counts.
+        </p>
+      )}
       <div className="chr-lockbar">
         <button
           type="button"
@@ -256,7 +267,7 @@ function revealNote(a: AnswerOut): string {
   const n = a.countedIndex + 1;
   const lead = n > 1 ? `Answer ${n} counted. ` : "";
   if (a.tier === "snowflake") return `${lead}You found the one hidden answer for this prompt.`;
-  if (a.source === "unlisted") return `${lead}Nobody has said this one. It is very rare.`;
+  if (a.source === "unlisted") return `${lead}It is not on our list, so it is very rare.`;
   return `${lead}${tierInfo(a.tier).blurb}.`;
 }
 
