@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { BoardOut } from "@/lib/chrillion/types";
 import { api } from "./api";
 import { Distribution } from "./Distribution";
@@ -10,11 +11,21 @@ import { usePoll } from "./usePoll";
 /** Large-screen board: live top 3 with their constellations, the distribution and the player count. Polls every 5 s. */
 export function Tv() {
   const { data, error } = usePoll<BoardOut>(api.board, 5000);
+  // Read after hydration so the server and the browser render the same first HTML.
+  const [host, setHost] = useState("");
+  useEffect(() => setHost(window.location.host), []);
   return (
     <Shell wide>
       <main className="chr-tv" data-testid="tv">
         <header className="chr-tv-head">
-          <h1 className="chr-tv-title">Chrillion, live</h1>
+          <div>
+            <h1 className="chr-tv-title">Chrillion, live</h1>
+            {host ? (
+              <p className="chr-tv-join" data-testid="tv-join" data-key="">
+                Play on your phone: {host}/chrillion
+              </p>
+            ) : null}
+          </div>
           <p className="chr-tv-count" data-key="">
             <b data-testid="tv-count">{data ? data.count : 0}</b> {data?.count === 1 ? "player has" : "players have"} finished
           </p>

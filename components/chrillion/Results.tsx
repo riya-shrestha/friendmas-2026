@@ -9,11 +9,13 @@ import { Constellation, TierStar } from "./Stars";
 import { usePoll } from "./usePoll";
 
 export function higherLine(pct: number | null): string {
-  return pct == null ? "You are the first to finish tonight." : `Higher than ${pct}% of tonight's players`;
+  return pct == null ? "You are the first to finish tonight." : `Higher than ${pct}% of the other players`;
 }
 
-export function answerPctLine(pct: number | null): string {
-  return pct == null ? "First answer tonight" : `Higher than ${pct}% of tonight's answers`;
+/** The percent compares this answer's points with the other finished players' answers to the same prompt. The guest's own answer is not in that pool. */
+export function answerPctLine(pct: number | null, tier: TierKey | null): string {
+  if (!tier) return "No points on this prompt";
+  return pct == null ? "First answer tonight" : `Higher than ${pct}% of the other players' answers`;
 }
 
 function Minis({ tiers }: { tiers: (TierKey | null)[] }) {
@@ -27,7 +29,18 @@ function Minis({ tiers }: { tiers: (TierKey | null)[] }) {
 }
 
 /** Final screen. Polls every 5 s so the numbers move as other guests finish. */
-export function ResultsScreen({ prompts, seed, fallbackTotal }: { prompts: PromptInfo[]; seed: number; fallbackTotal: number }) {
+export function ResultsScreen({
+  prompts,
+  seed,
+  fallbackTotal,
+  returning = false,
+}: {
+  prompts: PromptInfo[];
+  seed: number;
+  fallbackTotal: number;
+  /** True when the guest opened the page again after finishing, false on the first arrival from the last reveal. */
+  returning?: boolean;
+}) {
   const { data, error } = usePoll<ResultsOut>(api.results, 5000);
   if (!data) {
     return (
@@ -43,6 +56,11 @@ export function ResultsScreen({ prompts, seed, fallbackTotal }: { prompts: Promp
   return (
     <main className="chr-page" data-testid="results">
       <p className="chr-cap">{me.name}, your Chrillion</p>
+      {returning ? (
+        <p className="chr-returning" data-testid="returning-note">
+          You&apos;ve played tonight. Your answers are locked in.
+        </p>
+      ) : null}
       <div className="chr-final" data-key="" data-testid="final-box">
         <b data-testid="final-total">{me.total}</b>
         <span className="chr-cap">points</span>
@@ -77,7 +95,7 @@ export function ResultsScreen({ prompts, seed, fallbackTotal }: { prompts: Promp
                 <p className="chr-row-q">{prompts[i]?.line}</p>
                 <p className="chr-row-a">{a.answer ?? "No answer counted"}</p>
                 <p className="chr-row-pct" data-testid={`answer-pct-${i}`}>
-                  {answerPctLine(a.higherThanPct)}
+                  {answerPctLine(a.higherThanPct, a.tier)}
                 </p>
               </div>
               <span className="chr-row-pts">+{a.points}</span>
@@ -113,7 +131,7 @@ export function ResultsScreen({ prompts, seed, fallbackTotal }: { prompts: Promp
         )}
       </section>
 
-      <p className="chr-small">This page updates by itself every 5 seconds. Your answers are locked in.</p>
+      <p className="chr-small">This page updates by itself every 5 seconds.</p>
       <Link href="/" className="chr-link">
         Back to Friendmas
       </Link>

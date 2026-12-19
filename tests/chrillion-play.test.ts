@@ -98,6 +98,38 @@ describe("chrillion results and board", () => {
   });
 });
 
+describe("chrillion per-answer percents", () => {
+  it("compares on points only: the same tier is a tie, whatever the hidden depth", async () => {
+    // Two different slush answers can have different hidden depth. Both score 10, so neither is higher.
+    const slushes = PROMPTS.map((p) => p.answers.filter((r) => r[1] === "slush"));
+    expect(slushes.every((r) => r.length >= 2)).toBe(true);
+    const play = async (name: string, k: number) => {
+      const id = await joinPlayer(db, null, name);
+      for (let i = 0; i < 7; i++) {
+        await submitAnswer(db, id, i, [String(slushes[i][k][0])], mockJudge);
+        if (i < 6) await startPrompt(db, id);
+      }
+      return id;
+    };
+    const a = await play("Aria", 1);
+    await play("Ben", 0);
+    const res = await getResults(db, a);
+    expect(res!.answers.every((x) => x.higherThanPct === 0)).toBe(true);
+  });
+
+  it("leaves players who have not finished out of the pool", async () => {
+    const a = await playGame(db, "Aria", SLUSH);
+    const half = await joinPlayer(db, null, "Half");
+    await submitAnswer(db, half, 0, [""], mockJudge); // 0 points on prompt 1, still playing
+    const alone = await getResults(db, a);
+    expect(alone!.answers[0].higherThanPct).toBeNull();
+    expect(alone!.me.higherThanPct).toBeNull();
+    await playGame(db, "Ben", ICICLE);
+    const res = await getResults(db, a);
+    expect(res!.answers[0].higherThanPct).toBe(0);
+  });
+});
+
 describe("chrillion test guests stay out of tonight's numbers", () => {
   it("recognises the prefix", () => {
     expect(isTestName("__e2e-abc-Aria")).toBe(true);

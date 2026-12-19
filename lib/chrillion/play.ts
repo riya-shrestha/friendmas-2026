@@ -194,16 +194,16 @@ export async function getResults(db: Db, playerId: number): Promise<ResultsOut |
   const me = rankPlayers(await finishedPlayers(db, playerId)).find((p) => p.id === playerId);
   if (!me) return null;
   const others = finished.filter((p) => p.id !== playerId);
-  const everyone = await db.query<{ player_id: number; prompt_idx: number; points: number; depth: number }>(
-    `SELECT a.player_id, a.prompt_idx, a.points, a.depth FROM chrillion_answers a JOIN chrillion_players p ON p.id = a.player_id
-     WHERE ${REAL_PLAYER_SQL} AND a.player_id <> $1`,
+  // Per-answer percents use the same players as the player count: finished, not a test guest, and not this guest.
+  const everyone = await db.query<{ prompt_idx: number; points: number }>(
+    `SELECT a.prompt_idx, a.points FROM chrillion_answers a JOIN chrillion_players p ON p.id = a.player_id
+     WHERE p.finished_at IS NOT NULL AND ${REAL_PLAYER_SQL} AND a.player_id <> $1`,
     [playerId],
   );
-  const myDepths = await db.query<{ prompt_idx: number; depth: number }>(`SELECT prompt_idx, depth FROM chrillion_answers WHERE player_id = $1`, [playerId]);
+  // An answer is higher only on points. The same tier is a tie, so it does not count as higher.
   const answers = mine.map((a) => {
-    const myDepth = myDepths.find((d) => d.prompt_idx === a.index)?.depth ?? 0;
-    const rest = everyone.filter((e) => e.prompt_idx === a.index).map((e) => [e.points, e.depth] as const);
-    return { ...a, higherThanPct: higherThanPct([a.points, myDepth], rest) };
+    const rest = everyone.filter((e) => e.prompt_idx === a.index).map((e) => [e.points] as const);
+    return { ...a, higherThanPct: higherThanPct([a.points], rest) };
   });
   const board = await getBoard(db);
   return {

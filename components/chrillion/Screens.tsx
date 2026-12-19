@@ -9,7 +9,7 @@ import { Constellation, TierLegend, TierStar } from "./Stars";
 const SLOTS = [
   { placeholder: "Your best answer", hint: "next" },
   { placeholder: "Backup if it misses", hint: "next" },
-  { placeholder: "Another backup", hint: "done" },
+  { placeholder: "Another backup", hint: "go" },
 ] as const;
 
 export function JoinScreen({ onJoined }: { onJoined: () => void }) {
@@ -106,6 +106,8 @@ export function AnswerScreen({
   const refs = useRef<(HTMLInputElement | null)[]>([]);
   const inputsRef = useRef(inputs);
   inputsRef.current = inputs;
+  // True while an answer box has focus (the phone keyboard is up). The constellation preview shrinks then, so the timer and Lock in stay on screen.
+  const [typing, setTyping] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 250);
@@ -130,16 +132,18 @@ export function AnswerScreen({
 
   return (
     <main className="chr-page" data-testid="answer-screen" data-index={index} data-prompt-id={prompt.id}>
-      <div className="chr-top">
-        <span className={`chr-timer${low ? " low" : ""}`} data-testid="timer" data-key="" aria-label="Time left">
-          {fmt(left)}
-        </span>
-        <span className="chr-pts" data-key="">
-          <b data-testid="running-total">{total}</b> pts
-        </span>
-      </div>
-      <div className={`chr-bar${low ? " low" : ""}`} aria-hidden="true">
-        <span style={{ width: `${Math.min(100, (left / durationMs) * 100)}%` }} />
+      <div className="chr-sticky" data-testid="answer-sticky">
+        <div className="chr-top">
+          <span className={`chr-timer${low ? " low" : ""}`} data-testid="timer" data-key="" aria-label="Time left">
+            {fmt(left)}
+          </span>
+          <span className="chr-pts" data-key="">
+            <b data-testid="running-total">{total}</b> pts
+          </span>
+        </div>
+        <div className={`chr-bar${low ? " low" : ""}`} aria-hidden="true">
+          <span style={{ width: `${Math.min(100, (left / durationMs) * 100)}%` }} />
+        </div>
       </div>
       <p className="chr-cap">
         Prompt {index + 1} of 7
@@ -148,10 +152,18 @@ export function AnswerScreen({
         {prompt.line}
       </h1>
       {prompt.detail ? <p className="chr-detail">{prompt.detail}</p> : null}
-      <div className="chr-preview">
+      <div className={`chr-preview${typing ? " collapsed" : ""}`} data-testid="answer-preview">
         <Constellation seed={seed} tiers={shown} current={index} height={150} starSize={56} />
       </div>
-      <div className="chr-slots" role="group" aria-label="Your answers, in order">
+      <div
+        className="chr-slots"
+        role="group"
+        aria-label="Your answers, in order"
+        onFocus={() => setTyping(true)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTyping(false);
+        }}
+      >
         {SLOTS.slice(0, SLOT_COUNT).map((slot, i) => (
           <div className="chr-slot" key={i}>
             <span className="chr-slot-n" aria-hidden="true">
@@ -177,18 +189,31 @@ export function AnswerScreen({
               onKeyDown={(e) => {
                 if (e.key !== "Enter") return;
                 e.preventDefault();
-                const next = refs.current[i + 1];
-                if (next) next.focus();
-                else refs.current[i]?.blur();
+                // Return goes to the next box. On the last box, or on an empty box once something is typed, it locks in.
+                const last = i >= SLOT_COUNT - 1;
+                const emptyHere = !inputsRef.current[i].trim();
+                if (canLock && (last || emptyHere)) send();
+                else if (!last) refs.current[i + 1]?.focus();
               }}
             />
           </div>
         ))}
       </div>
-      <p className="chr-small">Return moves to the next backup. Your first valid answer counts.</p>
-      <button type="button" className="chr-btn" data-testid="lock-in" data-key="" disabled={!canLock} onClick={send}>
-        Lock in
-      </button>
+      <p className="chr-small">Return goes to the next backup. Return on an empty backup locks in. Your first valid answer counts.</p>
+      <div className="chr-lockbar">
+        <button
+          type="button"
+          className="chr-btn"
+          data-testid="lock-in"
+          data-key=""
+          disabled={!canLock}
+          // Keep focus in the answer box so the keyboard stays up and the page does not jump before the tap lands.
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={send}
+        >
+          Lock in
+        </button>
+      </div>
     </main>
   );
 }
@@ -215,7 +240,8 @@ export function GradingScreen({ error = "", onRetry }: { error?: string; onRetry
 function revealNote(a: AnswerOut): string {
   const typed = a.slots.filter((s) => s.text);
   if (!a.tier) return typed.length ? "None of your answers fit this prompt." : "Time ran out and nothing was typed.";
-  const lead = a.countedIndex > 0 ? `Backup ${a.countedIndex} counted. ` : "";
+  const n = a.countedIndex + 1;
+  const lead = n > 1 ? `Answer ${n} counted. ` : "";
   if (a.tier === "snowflake") return `${lead}You found the one hidden answer for this prompt.`;
   if (a.source === "unlisted") return `${lead}Nobody has said this one. It is very rare.`;
   return `${lead}${tierInfo(a.tier).blurb}.`;
@@ -269,7 +295,9 @@ export function RevealScreen({
       <p className="chr-ans" data-testid="reveal-answer" data-key="">
         {answer.answer ?? "No answer counted"}
       </p>
-      <p className="chr-note">{revealNote(answer)}</p>
+      <p className="chr-note" data-testid="reveal-note">
+        {revealNote(answer)}
+      </p>
       <div className="chr-preview small">
         <Constellation seed={seed} tiers={shown} height={130} starSize={56} />
       </div>

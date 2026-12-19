@@ -14,7 +14,7 @@ type View =
   | { kind: "answer"; remainingMs: number }
   | { kind: "grading"; inputs: string[]; error: string }
   | { kind: "reveal"; answer: AnswerOut }
-  | { kind: "results" };
+  | { kind: "results"; returning: boolean };
 
 /** The solo game. The server holds all state, so a reload lands on the right screen. */
 export function Game() {
@@ -28,7 +28,7 @@ export function Game() {
   const show = useCallback((s: StateOut) => {
     setSt(s);
     if (!s.player) setView({ kind: "join" });
-    else if (s.phase === "done") setView({ kind: "results" });
+    else if (s.phase === "done") setView({ kind: "results", returning: true });
     else if (s.phase === "answering") setView({ kind: "answer", remainingMs: s.remainingMs ?? s.durationMs });
     else if (s.answers.length) setView({ kind: "reveal", answer: s.answers[s.answers.length - 1] });
     else setView({ kind: "loading" });
@@ -87,7 +87,7 @@ export function Game() {
     setError("");
     try {
       if (st.answers.length >= PROMPT_COUNT) {
-        setView({ kind: "results" });
+        setView({ kind: "results", returning: false });
       } else {
         show(await api.start());
       }
@@ -148,7 +148,7 @@ export function Game() {
         />
       );
     } else {
-      body = <ResultsScreen prompts={st.prompts} seed={seed} fallbackTotal={st.total} />;
+      body = <ResultsScreen prompts={st.prompts} seed={seed} fallbackTotal={st.total} returning={view.returning} />;
     }
   }
   return <Shell>{body}</Shell>;
